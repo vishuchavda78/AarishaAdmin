@@ -187,7 +187,8 @@ export default function Dashboard() {
     // If it currently has a discount, show original pre-discount price in edit form
     const editPrice = product.original_price !== null ? product.original_price : product.price;
     setFormPrice(editPrice.toString());
-    setFormCategory(product.category);
+    const lowerCat = (product.category || "").toLowerCase();
+    setFormCategory(["neckpieces", "necklaces", "necklace"].includes(lowerCat) ? "necklaces" : lowerCat);
     // Display the URL input cleanly (convert thumbnail back to direct preview link, or keep as is)
     setFormImageUrl(product.image_url);
     setFormDescription(product.description || "");
@@ -278,17 +279,25 @@ export default function Dashboard() {
 
   // Compute counts for categories (sidebar view)
   const categoryCounts = useMemo(() => {
-    const counts: { [key: string]: number } = { all: products.length, rings: 0, neckpieces: 0, bracelets: 0, earrings: 0 };
+    const counts: { [key: string]: number } = { all: products.length, rings: 0, neckpieces: 0, necklaces: 0, bracelets: 0, earrings: 0 };
+    const NECKLACE_VARIANTS = ["neckpieces", "necklaces", "necklace"];
+    let necklaceTotal = 0;
     products.forEach((p) => {
-      if (counts[p.category.toLowerCase()] !== undefined) {
-        counts[p.category.toLowerCase()]++;
+      const lower = (p.category || "").toLowerCase();
+      if (NECKLACE_VARIANTS.includes(lower)) {
+        necklaceTotal++;
+      } else if (counts[lower] !== undefined) {
+        counts[lower]++;
       }
     });
+    counts.neckpieces = necklaceTotal;
+    counts.necklaces = necklaceTotal;
     return counts;
   }, [products]);
 
   // Compute list filters dynamically
   const filteredProducts = useMemo(() => {
+    const NECKLACE_VARIANTS = ["neckpieces", "necklaces", "necklace"];
     return products.filter((product) => {
       // 1. Search filter
       const matchesSearch =
@@ -296,8 +305,13 @@ export default function Dashboard() {
         (product.description || "").toLowerCase().includes(searchQuery.toLowerCase());
       
       // 2. Category filter
+      const pCat = (product.category || "").toLowerCase();
+      const sCat = selectedCategory.toLowerCase();
       const matchesCategory =
-        selectedCategory === "all" || product.category.toLowerCase() === selectedCategory.toLowerCase();
+        sCat === "all" ||
+        (NECKLACE_VARIANTS.includes(sCat)
+          ? NECKLACE_VARIANTS.includes(pCat)
+          : pCat === sCat);
         
       // 3. Stock filter
       let matchesStock = true;
@@ -366,9 +380,15 @@ export default function Dashboard() {
                 <li key={cat}>
                   <button
                     onClick={() => setSelectedCategory(cat)}
-                    className={selectedCategory === cat ? styles.categoryBtnActive : styles.categoryBtn}
+                    className={
+                      (selectedCategory === cat || (cat === "neckpieces" && selectedCategory === "necklaces"))
+                        ? styles.categoryBtnActive
+                        : styles.categoryBtn
+                    }
                   >
-                    <span style={{ textTransform: "capitalize" }}>{cat}</span>
+                    <span style={{ textTransform: "capitalize" }}>
+                      {cat === "neckpieces" ? "Neckpieces / Necklaces" : cat}
+                    </span>
                     <span className={styles.categoryCount}>{categoryCounts[cat] || 0}</span>
                   </button>
                 </li>
@@ -412,7 +432,11 @@ export default function Dashboard() {
           <section className={styles.contentHeader}>
             <div className={styles.contentTitleBlock}>
               <h2 className={styles.contentTitle}>
-                {selectedCategory === "all" ? "All Products" : selectedCategory}
+                {selectedCategory === "all"
+                  ? "All Products"
+                  : ["neckpieces", "necklaces", "necklace"].includes(selectedCategory.toLowerCase())
+                  ? "Neckpieces / Necklaces"
+                  : selectedCategory}
               </h2>
               <span className={styles.contentSubtitle}>
                 Showing {filteredProducts.length} of {products.length} items in inventory
@@ -589,13 +613,13 @@ export default function Dashboard() {
                     <label htmlFor="prod-category" className={styles.formLabel}>Category *</label>
                     <select
                       id="prod-category"
-                      value={formCategory}
+                      value={["neckpieces", "necklaces", "necklace"].includes(formCategory.toLowerCase()) ? "necklaces" : formCategory}
                       onChange={(e) => setFormCategory(e.target.value)}
                       className={styles.selectInput}
                       required
                     >
                       <option value="rings">Rings</option>
-                      <option value="neckpieces">Neckpieces</option>
+                      <option value="necklaces">Neckpieces / Necklaces</option>
                       <option value="bracelets">Bracelets</option>
                       <option value="earrings">Earrings</option>
                     </select>

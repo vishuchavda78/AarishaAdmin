@@ -79,10 +79,11 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    const validCategories = ["rings", "neckpieces", "bracelets", "earrings"];
-    if (!validCategories.includes(category.toLowerCase())) {
+    const validCategories = ["rings", "neckpieces", "necklaces", "necklace", "bracelets", "earrings"];
+    const rawCategory = category.toLowerCase().trim();
+    if (!validCategories.includes(rawCategory)) {
       return NextResponse.json(
-        { error: `Invalid category. Must be one of: ${validCategories.join(", ")}` },
+        { error: `Invalid category. Must be one of: rings, neckpieces, necklaces, bracelets, earrings` },
         { status: 400 }
       );
     }
@@ -90,26 +91,78 @@ export async function POST(request: NextRequest) {
     // 2. Format Image URL
     const formattedImageUrl = formatGoogleDriveUrl(image_url);
     
-    // 3. Insert into Supabase
-    const { data: newProduct, error } = await supabase
-      .from("products")
-      .insert([
-        {
+    // 3. Adaptive Insert into Supabase
+    // To support whichever category constraint or column name the database expects:
+    const NECKLACE_VARIANTS = ["necklaces", "neckpieces", "necklace"];
+    const isNecklace = NECKLACE_VARIANTS.includes(rawCategory);
+    
+    // Priority order for necklace candidates: test 'necklaces' first, then 'neckpieces', then 'necklace'
+    const candidates = isNecklace
+      ? ["necklaces", "neckpieces", "necklace"]
+      : [rawCategory];
+
+    let newProduct = null;
+    let lastError: any = null;
+
+    for (const catCandidate of candidates) {
+      const insertPayload: Record<string, any> = {
+        name: name.trim(),
+        price: parsedPrice,
+        category: catCandidate,
+        image_url: formattedImageUrl,
+        description: description?.trim() || "",
+        in_stock: in_stock !== false, // Default to true if not specified
+        original_price: parsedPrice, // Save entered price to original_price as well on creation
+      };
+
+      const { data, error } = await supabase
+        .from("products")
+        .insert([insertPayload])
+        .select()
+        .single();
+
+      if (!error && data) {
+        newProduct = data;
+        lastError = null;
+        break;
+      }
+
+      lastError = error;
+      // If error is not related to check constraint or category column, stop trying further candidates
+      if (!error?.message?.includes("products_category_check") && !error?.message?.includes("category")) {
+        break;
+      }
+    }
+
+    // Dynamic Column Fallback: In case the DB environment has dedicated column 'neckpieces' or 'necklace'
+    if (!newProduct && isNecklace && lastError?.message?.includes("column")) {
+      for (const col of ["neckpieces", "necklace", "necklaces"]) {
+        const fallbackPayload: Record<string, any> = {
           name: name.trim(),
           price: parsedPrice,
-          category: category.toLowerCase(),
           image_url: formattedImageUrl,
           description: description?.trim() || "",
-          in_stock: in_stock !== false, // Default to true if not specified
-          original_price: parsedPrice, // Save entered price to original_price as well on creation
-        },
-      ])
-      .select()
-      .single();
+          in_stock: in_stock !== false,
+          original_price: parsedPrice,
+          [col]: true,
+        };
+        const { data, error } = await supabase
+          .from("products")
+          .insert([fallbackPayload])
+          .select()
+          .single();
+
+        if (!error && data) {
+          newProduct = data;
+          lastError = null;
+          break;
+        }
+      }
+    }
       
-    if (error) {
-      console.error("Supabase insert error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (lastError || !newProduct) {
+      console.error("Supabase insert error:", lastError);
+      return NextResponse.json({ error: lastError?.message || "Failed to insert product" }, { status: 500 });
     }
     
     return NextResponse.json({ success: true, product: newProduct });

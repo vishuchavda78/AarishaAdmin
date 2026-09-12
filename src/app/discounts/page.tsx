@@ -75,9 +75,14 @@ export default function DiscountsPage() {
 
   const filteredProducts = useMemo(() => {
     if (selectedCategory === "all") return products;
-    return products.filter(
-      (p) => p.category.toLowerCase() === selectedCategory.toLowerCase()
-    );
+    const isNecklaceFilter = ["neckpieces", "necklaces", "necklace"].includes(selectedCategory.toLowerCase());
+    return products.filter((p) => {
+      const pCat = (p.category || "").toLowerCase();
+      if (isNecklaceFilter) {
+        return ["neckpieces", "necklaces", "necklace"].includes(pCat);
+      }
+      return pCat === selectedCategory.toLowerCase();
+    });
   }, [products, selectedCategory]);
 
   const allVisibleSelected = useMemo(() => {
@@ -293,7 +298,11 @@ export default function DiscountsPage() {
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat === "all" ? "All Products" : cat.charAt(0).toUpperCase() + cat.slice(1)}
+                  {cat === "all"
+                    ? "All Products"
+                    : cat === "neckpieces"
+                    ? "Neckpieces / Necklaces"
+                    : cat.charAt(0).toUpperCase() + cat.slice(1)}
                 </option>
               ))}
             </select>

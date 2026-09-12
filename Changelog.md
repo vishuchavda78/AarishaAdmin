@@ -4,6 +4,28 @@ All notable changes to the Aarisha Admin Panel will be documented in this file i
 
 ---
 
+## [2026-09-12 17:03]
+
+### [Category: Dev] — Dual Support & Adaptive Fallback for Necklaces / Neckpieces
+What changed:
+- Updated product creation endpoint (`POST /api/products`) with adaptive insertion: allows both `"neckpieces"` and `"necklaces"` / `"necklace"`, automatically retrying across category candidates to comply with the database check constraint (`products_category_check`) and handling fallback in case of dedicated column schemas.
+- Updated product update endpoint (`PATCH /api/products/[id]`) with the same adaptive fallback logic across necklace/neckpiece variants.
+- Extended bulk discounts endpoint (`POST /api/discounts`) to accept and match all necklace variants (`necklaces`, `neckpieces`, `necklace`) when applying or clearing category-wide discounts.
+- Updated dashboard UI (`src/app/page.tsx`):
+  - Add/Edit modal category dropdown displays `Neckpieces / Necklaces` and values are normalized.
+  - Category counts combine `neckpieces`, `necklaces`, and `necklace` items under a single accurate tally.
+  - Category filtering groups all necklace variants together seamlessly.
+  - Sidebar tab and content title display `Neckpieces / Necklaces`.
+- Updated discounts page (`src/app/discounts/page.tsx`):
+  - Dropdown options display `Neckpieces / Necklaces`.
+  - Product filtering correctly matches all necklace variants.
+- Updated `Context.md` to document the adaptive category resolution pattern.
+Why: Resolve the PostgreSQL check constraint violation (`products_category_check`) encountered when adding necklaces while fulfilling the requirement to support both `neckpieces` and `necklace`/`necklaces` adaptively based on database schema and constraints.
+Bug fixed: Submitting a product under the "Neckpieces" category caused a database check constraint failure: `new row for relation "products" violates check constraint "products_category_check"`.
+Root cause: The Supabase PostgreSQL database table `products` has a check constraint `products_category_check` that permits `('rings', 'bracelets', 'earrings', 'necklaces')`. The application was previously sending `"neckpieces"`.
+
+---
+
 ## [2026-08-27 15:45]
 
 ### [Category: Dev] — Separate Discounts Page and Selected-Product Discounts

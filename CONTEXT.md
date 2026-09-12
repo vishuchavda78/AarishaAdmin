@@ -62,7 +62,7 @@ c:\Projects\AarishaAdmin/
 - **Database Integration:** Server-side Supabase client initialized via Service Role Key (securely bypassing RLS).
 - **Product CRUD APIs & UI:** Add, Edit, Delete, Fetch, and Quick Stock Toggle operations.
 - **Live Google Drive Previews:** Auto-extracts file IDs from shared Google Drive links, converting them into direct preview thumbnails (`/thumbnail?id=[ID]&sz=w1000`) for instant live preview in the form and grid view.
-- **Category Filters:** Rings, Neckpieces, Bracelets, and Earrings catalog filtering with dynamic item counts.
+- **Category Filters:** Rings, Neckpieces / Necklaces, Bracelets, and Earrings catalog filtering with dynamic item counts.
 - **Bulk Discounts:** Apply a percentage-based discount category-wide (storing pre-discount price in `original_price` to prevent stacked calculations) and clear discounts in bulk to restore original prices.
 - **Discounts Page:** Separate `/discounts` admin page for bulk discounts with category-wide and selected-product discount workflows.
 
@@ -97,6 +97,7 @@ c:\Projects\AarishaAdmin/
 3. **Vanilla CSS Design Tokens:** All sizing, spacings, animations, and color schemes are mapped to CSS custom variables in `src/app/globals.css`.
 4. **Price and Discount Synchronization:** On product creation or modification, both `price` and `original_price` columns are set to the base price entered by the user. Applying a category discount calculates a new value for `price` while keeping `original_price` populated as the baseline. Clearing discounts copies `original_price` back into the `price` column, keeping both fields populated and in sync.
 5. **Concurrent Bulk Operations over Upsert:** Bulk operations (like applying and clearing discounts) use individual `.update()` operations resolved concurrently via `Promise.all` instead of PostgREST `.upsert()`. This ensures that Row-Level Security (RLS) policies and PostgreSQL constraints on production environments do not reject the query.
+6. **Adaptive Category Resolution (Necklaces / Neckpieces):** Product insertion, updates, filtering, and discounts support both `'necklaces'` and `'neckpieces'` / `'necklace'` adaptively. When writing to the database, candidates are evaluated against Postgres check constraints (`products_category_check`) and column schemas automatically, while frontend filtering and discounts unify necklace variants into a single catalog group.
 
 ---
 

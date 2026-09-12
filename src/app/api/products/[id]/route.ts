@@ -61,14 +61,15 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
     
     if (body.category !== undefined) {
-      const validCategories = ["rings", "neckpieces", "bracelets", "earrings"];
-      if (!validCategories.includes(body.category.toLowerCase())) {
+      const validCategories = ["rings", "neckpieces", "necklaces", "necklace", "bracelets", "earrings"];
+      const rawCategory = body.category.toLowerCase().trim();
+      if (!validCategories.includes(rawCategory)) {
         return NextResponse.json(
-          { error: `Invalid category. Must be one of: ${validCategories.join(", ")}` },
+          { error: `Invalid category. Must be one of: rings, neckpieces, necklaces, bracelets, earrings` },
           { status: 400 }
         );
       }
-      updateData.category = body.category.toLowerCase();
+      updateData.category = rawCategory;
     }
     
     if (body.image_url !== undefined) {
@@ -94,17 +95,66 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
     
-    // Perform update in Supabase
-    const { data: updatedProduct, error } = await supabase
-      .from("products")
-      .update(updateData)
-      .eq("id", id)
-      .select()
-      .single();
+    // Perform update in Supabase with adaptive fallback for necklaces/neckpieces
+    const NECKLACE_VARIANTS = ["necklaces", "neckpieces", "necklace"];
+    const isNecklaceUpdate = updateData.category && NECKLACE_VARIANTS.includes(updateData.category);
+    const categoryCandidates = isNecklaceUpdate
+      ? ["necklaces", "neckpieces", "necklace"]
+      : updateData.category ? [updateData.category] : [null];
+
+    let updatedProduct = null;
+    let lastError: any = null;
+
+    for (const catCandidate of categoryCandidates) {
+      const currentUpdatePayload = { ...updateData };
+      if (catCandidate !== null) {
+        currentUpdatePayload.category = catCandidate;
+      }
+
+      const { data, error } = await supabase
+        .from("products")
+        .update(currentUpdatePayload)
+        .eq("id", id)
+        .select()
+        .single();
+
+      if (!error && data) {
+        updatedProduct = data;
+        lastError = null;
+        break;
+      }
+
+      lastError = error;
+      if (!error?.message?.includes("products_category_check") && !error?.message?.includes("category")) {
+        break;
+      }
+    }
+
+    // Dynamic Column Fallback for PATCH if column 'category' does not exist
+    if (!updatedProduct && isNecklaceUpdate && lastError?.message?.includes("column")) {
+      for (const col of ["neckpieces", "necklace", "necklaces"]) {
+        const fallbackPayload = { ...updateData };
+        delete fallbackPayload.category;
+        fallbackPayload[col] = true;
+
+        const { data, error } = await supabase
+          .from("products")
+          .update(fallbackPayload)
+          .eq("id", id)
+          .select()
+          .single();
+
+        if (!error && data) {
+          updatedProduct = data;
+          lastError = null;
+          break;
+        }
+      }
+    }
       
-    if (error) {
-      console.error("Supabase update error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (lastError || !updatedProduct) {
+      console.error("Supabase update error:", lastError);
+      return NextResponse.json({ error: lastError?.message || "Failed to update product" }, { status: 500 });
     }
     
     return NextResponse.json({ success: true, product: updatedProduct });

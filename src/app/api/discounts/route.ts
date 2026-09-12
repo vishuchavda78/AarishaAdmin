@@ -13,7 +13,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const validCategories = ["all", "rings", "neckpieces", "bracelets", "earrings"];
+    const validCategories = ["all", "rings", "neckpieces", "necklaces", "necklace", "bracelets", "earrings"];
+    const NECKLACE_VARIANTS = ["neckpieces", "necklaces", "necklace"];
 
     const hasProductIds = Array.isArray(productIds) && productIds.length > 0;
     if (hasProductIds) {
@@ -34,7 +35,12 @@ export async function POST(request: NextRequest) {
     if (hasProductIds) {
       query = query.in("id", productIds as string[]);
     } else if (category.toLowerCase() !== "all") {
-      query = query.eq("category", category.toLowerCase());
+      const lowerCat = category.toLowerCase();
+      if (NECKLACE_VARIANTS.includes(lowerCat)) {
+        query = query.in("category", NECKLACE_VARIANTS);
+      } else {
+        query = query.eq("category", lowerCat);
+      }
     }
 
     const { data: products, error: fetchError } = await query;

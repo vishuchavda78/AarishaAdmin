@@ -40,11 +40,13 @@ c:\Projects\AarishaAdmin/
 │   │   └── page.tsx
 │   └── middleware.ts
 ├── .env
+├── .env.example
 ├── .gitignore
 ├── Changelog.md
-├── Context.md
+├── CONTEXT.md
 ├── RULES.md
 ├── UISKILL.md
+├── supabase_production.sql
 ├── package.json
 ├── package-lock.json
 ├── tsconfig.json

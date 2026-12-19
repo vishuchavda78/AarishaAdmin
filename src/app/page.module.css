@@ -550,7 +550,7 @@
 /* Card Control Strip */
 .cardActions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1.5fr;
   border-top: 1px solid var(--border-subtle);
   background-color: rgba(20, 19, 17, 0.2);
 }
@@ -590,25 +590,43 @@
   border-right: 1px solid var(--border-subtle);
 }
 
-/* Quick Toggle In Stock */
-.quickStockToggle {
-  position: absolute;
-  bottom: var(--space-14);
-  right: var(--space-4);
-  background: rgba(30, 27, 24, 0.85);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 4px 8px;
-  font-size: 0.7rem;
+/* Prominent Stock Toggle alongside Edit & Delete */
+.stockToggleBtn {
+  border: none;
+  padding: var(--space-3) var(--space-2-5);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  color: #ffffff;
   cursor: pointer;
-  color: var(--text-secondary);
-  transition: all var(--duration-fast) var(--ease-standard);
-  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard), opacity var(--duration-fast);
 }
 
-.quickStockToggle:hover {
-  border-color: var(--color-gold);
-  color: var(--text-primary);
+.stockToggleBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.stockToggleOut {
+  background-color: #b91c1c;
+}
+
+.stockToggleOut:hover:not(:disabled) {
+  background-color: #991b1b;
+}
+
+.stockToggleIn {
+  background-color: #15803d;
+}
+
+.stockToggleIn:hover:not(:disabled) {
+  background-color: #166534;
 }
 
 /* Modals & Dialog Overlay */

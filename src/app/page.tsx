@@ -881,16 +881,7 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    {/* Stock Quick Toggle on Card */}
-                    <button
-                      onClick={(e) => handleToggleStock(product, e)}
-                      className={styles.quickStockToggle}
-                      disabled={loading}
-                    >
-                      Mark {product.in_stock ? "Out of Stock" : "In Stock"}
-                    </button>
-
-                    {/* Edit/Delete Controls */}
+                    {/* Edit / Delete / Prominent Stock Toggle Controls */}
                     <div className={styles.cardActions}>
                       <button
                         onClick={() => openEditModal(product)}
@@ -905,7 +896,7 @@ export default function Dashboard() {
                       </button>
                       <button
                         onClick={() => openDeleteModal(product)}
-                        className={`${styles.actionBtn} ${styles.actionDelete}`}
+                        className={`${styles.actionBtn} ${styles.actionDelete} ${styles.actionBtnSeparation}`}
                         disabled={loading}
                       >
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -913,6 +904,14 @@ export default function Dashboard() {
                           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                         </svg>
                         Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleStock(product, e)}
+                        className={`${styles.stockToggleBtn} ${product.in_stock ? styles.stockToggleOut : styles.stockToggleIn}`}
+                        disabled={loading}
+                      >
+                        {product.in_stock ? "Mark Out of Stock" : "Mark In Stock"}
                       </button>
                     </div>
                   </article>

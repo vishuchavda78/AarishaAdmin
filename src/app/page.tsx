@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import styles from "./page.module.css";
 
@@ -16,8 +16,23 @@ interface Product {
   created_at: string;
 }
 
+interface StoreLocation {
+  id: string;
+  landmark: string;
+  maps_url: string;
+  created_at: string;
+}
+
+type AdminSection = "catalogue" | "discounts" | "stores";
+
+const DISCOUNT_CATEGORIES = ["all", "rings", "neckpieces", "bracelets", "earrings"];
+
 export default function Dashboard() {
   const router = useRouter();
+  const storeLandmarkInputRef = useRef<HTMLInputElement>(null);
+
+  // Active workspace section (stays on same page)
+  const [activeSection, setActiveSection] = useState<AdminSection>("catalogue");
 
   // State Management
   const [products, setProducts] = useState<Product[]>([]);
@@ -46,6 +61,20 @@ export default function Dashboard() {
   const [formImageUrl, setFormImageUrl] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formInStock, setFormInStock] = useState(true);
+
+  // Bulk Discounts state
+  const [discountCategory, setDiscountCategory] = useState<string>("all");
+  const [selectedDiscountIds, setSelectedDiscountIds] = useState<Set<string>>(new Set());
+  const [discountPercent, setDiscountPercent] = useState<string>("");
+  const [discountLoading, setDiscountLoading] = useState(false);
+
+  // Stores state
+  const [stores, setStores] = useState<StoreLocation[]>([]);
+  const [storesFetching, setStoresFetching] = useState(true);
+  const [storeSaving, setStoreSaving] = useState(false);
+  const [storeLandmark, setStoreLandmark] = useState("");
+  const [storeMapsUrl, setStoreMapsUrl] = useState("");
+  const [editingStoreId, setEditingStoreId] = useState<string | null>(null);
 
   
 
@@ -76,8 +105,41 @@ export default function Dashboard() {
     }
   };
 
+  // Fetch stores on load
+  const fetchStores = async () => {
+    try {
+      setStoresFetching(true);
+      const res = await fetch("/api/stores");
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.stores)) {
+        setStores(data.stores);
+      } else {
+        showNotification(data.error || "Failed to load stores.", true);
+      }
+    } catch (err) {
+      console.error("Fetch stores error:", err);
+      showNotification("Could not communicate with server.", true);
+    } finally {
+      setStoresFetching(false);
+    }
+  };
+
   useEffect(() => {
     fetchProducts();
+    fetchStores();
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const section = params.get("section");
+      if (section === "discounts" || section === "stores" || section === "catalogue") {
+        setActiveSection(section);
+      }
+      if (params.get("action") === "add-product") {
+        setFormMode("add");
+        setCurrentProductId(null);
+        setShowFormModal(true);
+      }
+    }
   }, []);
 
   // Utility to trigger toast notifications
@@ -322,6 +384,246 @@ export default function Dashboard() {
     });
   }, [products, searchQuery, selectedCategory, stockFilter]);
 
+  // ── Discount helpers & handlers ──
+  const discountFilteredProducts = useMemo(() => {
+    if (discountCategory === "all") return products;
+    const isNecklaceFilter = ["neckpieces", "necklaces", "necklace"].includes(discountCategory.toLowerCase());
+    return products.filter((p) => {
+      const pCat = (p.category || "").toLowerCase();
+      if (isNecklaceFilter) {
+        return ["neckpieces", "necklaces", "necklace"].includes(pCat);
+      }
+      return pCat === discountCategory.toLowerCase();
+    });
+  }, [products, discountCategory]);
+
+  const allDiscountVisibleSelected = useMemo(() => {
+    if (discountFilteredProducts.length === 0) return false;
+    return discountFilteredProducts.every((p) => selectedDiscountIds.has(p.id));
+  }, [discountFilteredProducts, selectedDiscountIds]);
+
+  const isValidDiscountPercent = (() => {
+    const percent = parseFloat(discountPercent);
+    return !isNaN(percent) && percent > 0 && percent <= 100;
+  })();
+
+  const handleSelectAllDiscountToggle = () => {
+    const next = new Set(selectedDiscountIds);
+    if (allDiscountVisibleSelected) {
+      discountFilteredProducts.forEach((p) => next.delete(p.id));
+    } else {
+      discountFilteredProducts.forEach((p) => next.add(p.id));
+    }
+    setSelectedDiscountIds(next);
+  };
+
+  const handleToggleDiscountProduct = (id: string) => {
+    const next = new Set(selectedDiscountIds);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    setSelectedDiscountIds(next);
+  };
+
+  const handleApplyDiscount = async () => {
+    const percent = parseFloat(discountPercent);
+    if (!isValidDiscountPercent) {
+      showNotification("Discount percent must be between 1 and 100.", true);
+      return;
+    }
+    if (selectedDiscountIds.size === 0) {
+      showNotification("Select at least one product to apply a discount.", true);
+      return;
+    }
+
+    const ids = Array.from(selectedDiscountIds);
+    if (!confirm(`Apply ${percent}% discount to ${ids.length} product(s)?`)) return;
+
+    setDiscountLoading(true);
+    try {
+      const res = await fetch("/api/discounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "apply",
+          value: percent,
+          productIds: ids,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showNotification(data.message);
+        setDiscountPercent("");
+        setSelectedDiscountIds(new Set());
+        await fetchProducts();
+      } else {
+        showNotification(data.error || "Failed to apply discount.", true);
+      }
+    } catch (err) {
+      console.error("Apply discount error:", err);
+      showNotification("Network error applying discount.", true);
+    } finally {
+      setDiscountLoading(false);
+    }
+  };
+
+  const handleClearDiscounts = async () => {
+    const ids = Array.from(selectedDiscountIds);
+    const targetText = ids.length > 0
+      ? `${ids.length} selected product(s)`
+      : discountCategory === "all"
+        ? "all categories"
+        : discountCategory;
+
+    if (!confirm(`Clear active discounts for ${targetText}?`)) return;
+
+    setDiscountLoading(true);
+    try {
+      const payload: Record<string, unknown> = { action: "clear" };
+      if (ids.length > 0) {
+        payload.productIds = ids;
+      } else {
+        payload.category = discountCategory;
+      }
+
+      const res = await fetch("/api/discounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showNotification(data.message);
+        setSelectedDiscountIds(new Set());
+        await fetchProducts();
+      } else {
+        showNotification(data.error || "Failed to clear discounts.", true);
+      }
+    } catch (err) {
+      console.error("Clear discount error:", err);
+      showNotification("Network error clearing discount.", true);
+    } finally {
+      setDiscountLoading(false);
+    }
+  };
+
+  const handleClearAllDiscounts = async () => {
+    if (!confirm("Clear all active discounts for every product?")) return;
+    setDiscountLoading(true);
+    try {
+      const res = await fetch("/api/discounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "clear", category: "all" }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showNotification(data.message);
+        setSelectedDiscountIds(new Set());
+        await fetchProducts();
+      } else {
+        showNotification(data.error || "Failed to clear discounts.", true);
+      }
+    } catch (err) {
+      console.error("Clear all discount error:", err);
+      showNotification("Network error clearing all discounts.", true);
+    } finally {
+      setDiscountLoading(false);
+    }
+  };
+
+  // ── Store helpers & handlers ──
+  const resetStoreForm = () => {
+    setStoreLandmark("");
+    setStoreMapsUrl("");
+    setEditingStoreId(null);
+  };
+
+  const openAddStoreSection = () => {
+    setActiveSection("stores");
+    resetStoreForm();
+    setTimeout(() => {
+      storeLandmarkInputRef.current?.focus();
+    }, 50);
+  };
+
+  const handleSaveStore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedLandmark = storeLandmark.trim();
+    const trimmedUrl = storeMapsUrl.trim();
+
+    if (!trimmedLandmark) {
+      showNotification("Please enter a landmark.", true);
+      return;
+    }
+    if (!trimmedUrl) {
+      showNotification("Please paste a Google Maps link.", true);
+      return;
+    }
+
+    setStoreSaving(true);
+    try {
+      const url = editingStoreId ? `/api/stores/${editingStoreId}` : "/api/stores";
+      const method = editingStoreId ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ landmark: trimmedLandmark, maps_url: trimmedUrl }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success && data.store) {
+        if (editingStoreId) {
+          setStores((prev) => prev.map((s) => (s.id === editingStoreId ? data.store : s)));
+          showNotification(`Updated store "${data.store.landmark}".`);
+        } else {
+          setStores((prev) => [data.store, ...prev]);
+          showNotification(`Added store "${data.store.landmark}".`);
+        }
+        resetStoreForm();
+      } else {
+        showNotification(data.error || "Failed to save store.", true);
+      }
+    } catch (err) {
+      console.error("Save store error:", err);
+      showNotification("Network error while saving store.", true);
+    } finally {
+      setStoreSaving(false);
+    }
+  };
+
+  const handleEditStore = (store: StoreLocation) => {
+    setEditingStoreId(store.id);
+    setStoreLandmark(store.landmark);
+    setStoreMapsUrl(store.maps_url);
+    storeLandmarkInputRef.current?.focus();
+  };
+
+  const handleDeleteStore = async (store: StoreLocation) => {
+    if (!confirm(`Remove store "${store.landmark}"?`)) return;
+
+    setStoreSaving(true);
+    try {
+      const res = await fetch(`/api/stores/${store.id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setStores((prev) => prev.filter((s) => s.id !== store.id));
+        if (editingStoreId === store.id) resetStoreForm();
+        showNotification(`Removed store "${store.landmark}".`);
+      } else {
+        showNotification(data.error || "Failed to delete store.", true);
+      }
+    } catch (err) {
+      console.error("Delete store error:", err);
+      showNotification("Network error while deleting store.", true);
+    } finally {
+      setStoreSaving(false);
+    }
+  };
+
   return (
     <div className={styles.layout}>
       {/* Top Header Navigation */}
@@ -331,10 +633,28 @@ export default function Dashboard() {
           <span className={styles.badge}>Admin Panel</span>
         </div>
         <div className={styles.headerActions}>
-          <button onClick={() => router.push("/discounts")} className={styles.headerLink}>
-            Discounts
+          <button
+            type="button"
+            onClick={() => setActiveSection("discounts")}
+            className={activeSection === "discounts" ? styles.headerLinkActive : styles.headerLink}
+          >
+            Discount products
           </button>
-          <button onClick={handleLogout} className={styles.logoutBtn}>
+          <button
+            type="button"
+            onClick={openAddStoreSection}
+            className={activeSection === "stores" ? styles.headerLinkActive : styles.headerLink}
+          >
+            Add store
+          </button>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className={styles.headerPrimaryBtn}
+          >
+            Add product
+          </button>
+          <button type="button" onClick={handleLogout} className={styles.logoutBtn}>
             Log Out
           </button>
         </div>
@@ -342,75 +662,114 @@ export default function Dashboard() {
 
       {/* Main Panel Content Area */}
       <div className={styles.mainContainer}>
-        {/* Sidebar Filtering Controls */}
+        {/* Sidebar Navigation & Filtering Controls */}
         <aside className={styles.sidebar}>
-          {/* Search */}
+          {/* Section Routes */}
           <div className={styles.sidebarSection}>
-            <span className={styles.sectionTitle}>Search Catalog</span>
-            <div className={styles.searchWrapper}>
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={styles.searchIcon}
-              >
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Type to search..."
-                className={styles.searchInput}
-              />
-            </div>
-          </div>
-
-          {/* Category Tabs */}
-          <div className={styles.sidebarSection}>
-            <span className={styles.sectionTitle}>Filter by Category</span>
+            <span className={styles.sectionTitle}>Sections</span>
             <ul className={styles.categoryList}>
-              {["all", "rings", "neckpieces", "bracelets", "earrings"].map((cat) => (
-                <li key={cat}>
-                  <button
-                    onClick={() => setSelectedCategory(cat)}
-                    className={
-                      (selectedCategory === cat || (cat === "neckpieces" && selectedCategory === "necklaces"))
-                        ? styles.categoryBtnActive
-                        : styles.categoryBtn
-                    }
-                  >
-                    <span style={{ textTransform: "capitalize" }}>
-                      {cat === "neckpieces" ? "Neckpieces / Necklaces" : cat}
-                    </span>
-                    <span className={styles.categoryCount}>{categoryCounts[cat] || 0}</span>
-                  </button>
-                </li>
-              ))}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection("catalogue")}
+                  className={activeSection === "catalogue" ? styles.categoryBtnActive : styles.categoryBtn}
+                >
+                  <span>Catalogue</span>
+                  <span className={styles.categoryCount}>{products.length}</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection("discounts")}
+                  className={activeSection === "discounts" ? styles.categoryBtnActive : styles.categoryBtn}
+                >
+                  <span>Discount</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection("stores")}
+                  className={activeSection === "stores" ? styles.categoryBtnActive : styles.categoryBtn}
+                >
+                  <span>Stores</span>
+                  <span className={styles.categoryCount}>{stores.length}</span>
+                </button>
+              </li>
             </ul>
           </div>
 
-          {/* Stock Filter Option */}
-          <div className={styles.sidebarSection}>
-            <span className={styles.sectionTitle}>Stock Status</span>
-            <select
-              value={stockFilter}
-              onChange={(e) => setStockFilter(e.target.value)}
-              className={styles.selectInput}
-            >
-              <option value="all">Show All Items</option>
-              <option value="in_stock">In Stock Only</option>
-              <option value="out_of_stock">Out of Stock Only</option>
-            </select>
-          </div>
+          {activeSection === "catalogue" && (
+            <>
+              {/* Search */}
+              <div className={styles.sidebarSection}>
+                <span className={styles.sectionTitle}>Search Catalog</span>
+                <div className={styles.searchWrapper}>
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={styles.searchIcon}
+                  >
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Type to search..."
+                    className={styles.searchInput}
+                  />
+                </div>
+              </div>
 
+              {/* Category Tabs */}
+              <div className={styles.sidebarSection}>
+                <span className={styles.sectionTitle}>Filter by Category</span>
+                <ul className={styles.categoryList}>
+                  {["all", "rings", "neckpieces", "bracelets", "earrings"].map((cat) => (
+                    <li key={cat}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategory(cat)}
+                        className={
+                          (selectedCategory === cat || (cat === "neckpieces" && selectedCategory === "necklaces"))
+                            ? styles.categoryBtnActive
+                            : styles.categoryBtn
+                        }
+                      >
+                        <span style={{ textTransform: "capitalize" }}>
+                          {cat === "neckpieces" ? "Neckpieces / Necklaces" : cat}
+                        </span>
+                        <span className={styles.categoryCount}>{categoryCounts[cat] || 0}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
+              {/* Stock Filter Option */}
+              <div className={styles.sidebarSection}>
+                <span className={styles.sectionTitle}>Stock Status</span>
+                <select
+                  value={stockFilter}
+                  onChange={(e) => setStockFilter(e.target.value)}
+                  className={styles.selectInput}
+                >
+                  <option value="all">Show All Items</option>
+                  <option value="in_stock">In Stock Only</option>
+                  <option value="out_of_stock">Out of Stock Only</option>
+                </select>
+              </div>
+            </>
+          )}
         </aside>
 
         {/* Dashboard Main Workspace */}
@@ -428,34 +787,36 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* Sub-header controls */}
-          <section className={styles.contentHeader}>
-            <div className={styles.contentTitleBlock}>
-              <h2 className={styles.contentTitle}>
-                {selectedCategory === "all"
-                  ? "All Products"
-                  : ["neckpieces", "necklaces", "necklace"].includes(selectedCategory.toLowerCase())
-                  ? "Neckpieces / Necklaces"
-                  : selectedCategory}
-              </h2>
-              <span className={styles.contentSubtitle}>
-                Showing {filteredProducts.length} of {products.length} items in inventory
-              </span>
-            </div>
-            <button onClick={openAddModal} className={styles.addProductBtn}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              Add Product
-            </button>
-          </section>
+          {activeSection === "catalogue" && (
+            <>
+              {/* Sub-header controls */}
+              <section className={styles.contentHeader}>
+                <div className={styles.contentTitleBlock}>
+                  <h2 className={styles.contentTitle}>
+                    {selectedCategory === "all"
+                      ? "All Products"
+                      : ["neckpieces", "necklaces", "necklace"].includes(selectedCategory.toLowerCase())
+                      ? "Neckpieces / Necklaces"
+                      : selectedCategory}
+                  </h2>
+                  <span className={styles.contentSubtitle}>
+                    Showing {filteredProducts.length} of {products.length} items in inventory
+                  </span>
+                </div>
+                <button onClick={openAddModal} className={styles.addProductBtn}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  Add Product
+                </button>
+              </section>
 
           {/* Inventory Catalog Grid */}
           {fetching ? (
             <div style={{ textAlign: "center", padding: "100px 0" }}>
               <div className={styles.spinner} style={{ margin: "0 auto 20px", width: "32px", height: "32px" }} />
-              <p style={{ color: "var(--text-secondary)" }}>Accessing Supabase database...</p>
+              <p style={{ color: "var(--text-secondary)" }}>Accessing database...</p>
             </div>
           ) : filteredProducts.length === 0 ? (
             <div className={styles.emptyState}>
@@ -558,6 +919,290 @@ export default function Dashboard() {
                 );
               })}
             </div>
+          )}
+            </>
+          )}
+
+          {activeSection === "discounts" && (
+            <>
+              <section className={styles.contentHeader}>
+                <div className={styles.contentTitleBlock}>
+                  <h2 className={styles.contentTitle}>Bulk Discount Portal</h2>
+                  <span className={styles.contentSubtitle}>
+                    Apply or clear discounts for an entire category or selected products.
+                  </span>
+                </div>
+              </section>
+
+              <div className={styles.discountControlsRow}>
+                <div className={styles.discountControlGroup}>
+                  <label htmlFor="inline-discount-category" className={styles.discountControlLabel}>
+                    Category
+                  </label>
+                  <select
+                    id="inline-discount-category"
+                    className={styles.selectInput}
+                    value={discountCategory}
+                    onChange={(e) => setDiscountCategory(e.target.value)}
+                    disabled={discountLoading}
+                  >
+                    {DISCOUNT_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat === "all"
+                          ? "All Products"
+                          : cat === "neckpieces"
+                          ? "Neckpieces / Necklaces"
+                          : cat.charAt(0).toUpperCase() + cat.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className={styles.discountControlGroup}>
+                  <label htmlFor="inline-discount-percent" className={styles.discountControlLabel}>
+                    Discount Percent
+                  </label>
+                  <input
+                    id="inline-discount-percent"
+                    type="number"
+                    className={styles.discountPercentInput}
+                    value={discountPercent}
+                    onChange={(e) => setDiscountPercent(e.target.value)}
+                    placeholder="15"
+                    min="1"
+                    max="100"
+                    disabled={discountLoading}
+                  />
+                </div>
+
+                <div className={styles.discountActionRow}>
+                  <button
+                    type="button"
+                    onClick={handleApplyDiscount}
+                    className={styles.discountApplyBtn}
+                    disabled={discountLoading || selectedDiscountIds.size === 0 || !isValidDiscountPercent}
+                  >
+                    {discountLoading ? "Applying..." : "Apply Discount"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearDiscounts}
+                    className={styles.discountClearBtn}
+                    disabled={discountLoading}
+                  >
+                    Clear Discounts
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearAllDiscounts}
+                    className={styles.discountClearBtn}
+                    disabled={discountLoading}
+                  >
+                    Clear All Discounts
+                  </button>
+                </div>
+              </div>
+
+              {fetching ? (
+                <div style={{ textAlign: "center", padding: "80px 0" }}>
+                  <div className={styles.spinner} style={{ margin: "0 auto 20px", width: "32px", height: "32px" }} />
+                  <p style={{ color: "var(--text-secondary)" }}>Loading products...</p>
+                </div>
+              ) : discountFilteredProducts.length === 0 ? (
+                <div className={styles.emptyState}>
+                  <h3 className={styles.emptyTitle}>No Products Found</h3>
+                  <p>There are no products in this category.</p>
+                </div>
+              ) : (
+                <>
+                  <div className={styles.selectionBar}>
+                    <label className={styles.selectAllRow}>
+                      <input
+                        type="checkbox"
+                        className={styles.discountCheckbox}
+                        checked={allDiscountVisibleSelected}
+                        onChange={handleSelectAllDiscountToggle}
+                        disabled={discountLoading}
+                        aria-label="Select all visible products"
+                      />
+                      <span>Select all in view</span>
+                    </label>
+                    <span className={styles.selectionCount}>
+                      {selectedDiscountIds.size} selected of {discountFilteredProducts.length}
+                    </span>
+                  </div>
+
+                  <div className={styles.discountProductTable}>
+                    <div className={styles.discountTableHeader}>
+                      <span></span>
+                      <span>Product</span>
+                      <span>Category</span>
+                      <span>Original Price</span>
+                      <span>Current Price</span>
+                    </div>
+                    {discountFilteredProducts.map((product) => {
+                      const originalPriceVal = product.original_price !== null
+                        ? Number(product.original_price)
+                        : Number(product.price);
+                      const currentPriceVal = Number(product.price);
+                      const isDiscounted = originalPriceVal > currentPriceVal;
+                      const discountRate = isDiscounted
+                        ? Math.round(((originalPriceVal - currentPriceVal) / originalPriceVal) * 100)
+                        : 0;
+
+                      return (
+                        <div key={product.id} className={styles.discountTableRow}>
+                          <input
+                            type="checkbox"
+                            id={`discount-product-${product.id}`}
+                            className={styles.discountCheckbox}
+                            checked={selectedDiscountIds.has(product.id)}
+                            onChange={() => handleToggleDiscountProduct(product.id)}
+                            disabled={discountLoading}
+                            aria-label={`Select ${product.name}`}
+                          />
+                          <label htmlFor={`discount-product-${product.id}`} className={styles.discountProductName}>
+                            {product.name}
+                          </label>
+                          <span className={styles.discountProductCategory}>{product.category}</span>
+                          <span className={isDiscounted ? styles.priceOriginal : styles.priceNeutral}>
+                            ₹{originalPriceVal}
+                          </span>
+                          <span className={styles.priceCurrent}>
+                            ₹{currentPriceVal}
+                            {isDiscounted && (
+                              <span className={styles.discountBadge}>{discountRate}% OFF</span>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {activeSection === "stores" && (
+            <>
+              <section className={styles.contentHeader}>
+                <div className={styles.contentTitleBlock}>
+                  <h2 className={styles.contentTitle}>Store Locations</h2>
+                  <span className={styles.contentSubtitle}>
+                    Manage locations displayed under &ldquo;Find us at&rdquo; on the storefront.
+                  </span>
+                </div>
+              </section>
+
+              <form className={styles.storeFormCard} onSubmit={handleSaveStore}>
+                <h3 className={styles.storeFormHeading}>
+                  {editingStoreId ? "Edit Store" : "Add Store"}
+                </h3>
+                <div className={styles.storeFormGrid}>
+                  <div className={styles.storeFieldGroup}>
+                    <label htmlFor="store-landmark" className={styles.formLabel}>
+                      Landmark
+                    </label>
+                    <input
+                      ref={storeLandmarkInputRef}
+                      id="store-landmark"
+                      type="text"
+                      className={styles.formInput}
+                      placeholder="e.g. Near Law Garden, Ahmedabad"
+                      value={storeLandmark}
+                      onChange={(e) => setStoreLandmark(e.target.value)}
+                      maxLength={200}
+                      disabled={storeSaving}
+                      required
+                    />
+                  </div>
+
+                  <div className={styles.storeFieldGroup}>
+                    <label htmlFor="store-maps-url" className={styles.formLabel}>
+                      Google Maps Link
+                    </label>
+                    <input
+                      id="store-maps-url"
+                      type="url"
+                      className={styles.formInput}
+                      placeholder="https://maps.app.goo.gl/... or https://www.google.com/maps/..."
+                      value={storeMapsUrl}
+                      onChange={(e) => setStoreMapsUrl(e.target.value)}
+                      disabled={storeSaving}
+                      required
+                    />
+                  </div>
+
+                  <div className={styles.storeFormActions}>
+                    <button type="submit" className={styles.saveBtn} disabled={storeSaving}>
+                      {storeSaving ? "Saving..." : editingStoreId ? "Save Changes" : "Add Store"}
+                    </button>
+                    {editingStoreId && (
+                      <button
+                        type="button"
+                        className={styles.cancelBtn}
+                        onClick={resetStoreForm}
+                        disabled={storeSaving}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </form>
+
+              {storesFetching ? (
+                <div style={{ textAlign: "center", padding: "80px 0" }}>
+                  <div className={styles.spinner} style={{ margin: "0 auto 20px", width: "32px", height: "32px" }} />
+                  <p style={{ color: "var(--text-secondary)" }}>Loading stores...</p>
+                </div>
+              ) : stores.length === 0 ? (
+                <div className={styles.emptyState}>
+                  <h3 className={styles.emptyTitle}>No Stores Added Yet</h3>
+                  <p>Add a landmark and Google Maps link above to show it under &ldquo;Find us at&rdquo;.</p>
+                </div>
+              ) : (
+                <div className={styles.storeTableWrapper}>
+                  <div className={styles.storeTableHeader}>
+                    <span>Landmark</span>
+                    <span>Google Maps Link</span>
+                    <span style={{ textAlign: "right" }}>Actions</span>
+                  </div>
+                  {stores.map((store) => (
+                    <div key={store.id} className={styles.storeTableRow}>
+                      <span className={styles.storeLandmarkCell}>{store.landmark}</span>
+                      <a
+                        href={store.maps_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={styles.storeMapsLink}
+                      >
+                        <span>{store.maps_url}</span>
+                        <span aria-hidden="true">&#8599;</span>
+                      </a>
+                      <div className={styles.storeRowActions}>
+                        <button
+                          type="button"
+                          className={styles.storeActionBtn}
+                          onClick={() => handleEditStore(store)}
+                          disabled={storeSaving}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.storeDeleteBtn}
+                          onClick={() => handleDeleteStore(store)}
+                          disabled={storeSaving}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </main>
       </div>
@@ -749,7 +1394,7 @@ export default function Dashboard() {
                 Are you sure you want to permanently delete **{productToDelete.name}**?
               </p>
               <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                This operation cannot be undone. It will be removed from the Supabase database.
+                This operation cannot be undone. It will be removed from the database.
               </p>
             </div>
             <div className={styles.modalActions}>

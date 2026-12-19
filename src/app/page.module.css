@@ -84,6 +84,33 @@
   color: var(--color-gold);
 }
 
+.headerLinkActive {
+  composes: headerLink;
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+  background-color: var(--color-gold-light);
+}
+
+.headerPrimaryBtn {
+  background-color: var(--color-gold);
+  color: var(--bg-primary);
+  border: 1px solid var(--color-gold);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  transition: all var(--duration-fast) var(--ease-standard);
+}
+
+.headerPrimaryBtn:hover {
+  background-color: var(--color-gold-hover);
+  border-color: var(--color-gold-hover);
+}
+
 /* Main Dashboard Layout */
 .mainContainer {
   display: grid;
@@ -864,5 +891,348 @@
   
   .formFieldFull {
     grid-column: span 1;
+  }
+
+  .headerActions {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}
+
+/* ── Unified Discounts Workspace ── */
+.discountControlsRow {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.discountControlGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 180px;
+}
+
+.discountControlLabel {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.discountPercentInput {
+  width: 100%;
+  padding: var(--space-2-5) var(--space-4);
+  background-color: var(--bg-tertiary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.discountPercentInput:focus {
+  outline: none;
+  border-color: var(--color-gold);
+}
+
+.discountActionRow {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.discountApplyBtn {
+  background-color: var(--color-gold);
+  color: var(--bg-primary);
+  border: none;
+  padding: var(--space-2-5) var(--space-5);
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-standard);
+}
+
+.discountApplyBtn:hover:not(:disabled) {
+  background-color: var(--color-gold-hover);
+}
+
+.discountApplyBtn:disabled {
+  background-color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.discountClearBtn {
+  background: none;
+  border: 1px solid var(--color-danger);
+  color: var(--color-danger);
+  padding: var(--space-2-5) var(--space-5);
+  font-size: 0.875rem;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-standard);
+}
+
+.discountClearBtn:hover:not(:disabled) {
+  background-color: var(--color-danger-bg);
+}
+
+.discountClearBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.selectionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+}
+
+.selectAllRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.selectionCount {
+  color: var(--text-secondary);
+}
+
+.discountProductTable {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background-color: var(--bg-secondary);
+}
+
+.discountTableHeader {
+  display: grid;
+  grid-template-columns: 40px 1fr 120px 140px 140px;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--bg-tertiary);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.discountTableRow {
+  display: grid;
+  grid-template-columns: 40px 1fr 120px 140px 140px;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  align-items: center;
+  font-size: 0.875rem;
+}
+
+.discountTableRow:hover {
+  background-color: rgba(255, 255, 255, 0.02);
+}
+
+.discountCheckbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-gold);
+  cursor: pointer;
+}
+
+.discountProductName {
+  color: var(--text-primary);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.discountProductCategory {
+  color: var(--text-secondary);
+  text-transform: capitalize;
+  font-size: 0.8rem;
+}
+
+.priceNeutral {
+  color: var(--text-primary);
+}
+
+/* ── Unified Stores Workspace ── */
+.storeFormCard {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.storeFormHeading {
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--color-gold);
+  letter-spacing: 0.03em;
+}
+
+.storeFormGrid {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: var(--space-4);
+  align-items: flex-end;
+}
+
+.storeFieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.storeFormActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.storeTableWrapper {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.storeTableHeader,
+.storeTableRow {
+  display: grid;
+  grid-template-columns: 1.2fr 1.6fr auto;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-3-5) var(--space-5);
+}
+
+.storeTableHeader {
+  background-color: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.storeTableRow {
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.storeTableRow:last-child {
+  border-bottom: none;
+}
+
+.storeTableRow:hover {
+  background-color: rgba(255, 255, 255, 0.02);
+}
+
+.storeLandmarkCell {
+  font-weight: 500;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.storeMapsLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--color-gold);
+  text-decoration: none;
+  font-size: 0.875rem;
+  word-break: break-all;
+}
+
+.storeMapsLink:hover {
+  color: var(--color-gold-hover);
+  text-decoration: underline;
+}
+
+.storeRowActions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.storeActionBtn {
+  background: none;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1-5) var(--space-3);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-standard);
+}
+
+.storeActionBtn:hover:not(:disabled) {
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+}
+
+.storeDeleteBtn {
+  background: none;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1-5) var(--space-3);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-standard);
+}
+
+.storeDeleteBtn:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+  background-color: var(--color-danger-bg);
+}
+
+@media (max-width: 820px) {
+  .discountTableHeader,
+  .discountTableRow {
+    grid-template-columns: 40px 1fr 90px;
+  }
+
+  .discountTableHeader > :nth-child(4),
+  .discountTableHeader > :nth-child(5),
+  .discountTableRow > :nth-child(4),
+  .discountTableRow > :nth-child(5) {
+    display: none;
+  }
+
+  .selectionBar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  .storeFormGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .storeTableHeader {
+    display: none;
+  }
+
+  .storeTableRow {
+    grid-template-columns: 1fr;
+    gap: var(--space-2-5);
+  }
+
+  .storeRowActions {
+    justify-content: flex-start;
   }
 }

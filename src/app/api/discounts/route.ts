@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { dbQuery, DbProduct } from "@/lib/db";
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,27 +31,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let query = supabase.from("products").select("*");
+    let products: DbProduct[];
     if (hasProductIds) {
-      query = query.in("id", productIds as string[]);
-    } else if (category.toLowerCase() !== "all") {
-      const lowerCat = category.toLowerCase();
+      products = await dbQuery<DbProduct>(
+        "SELECT * FROM products WHERE id::text = ANY($1::text[])",
+        [productIds as string[]]
+      );
+    } else if (String(category).toLowerCase() !== "all") {
+      const lowerCat = String(category).toLowerCase();
       if (NECKLACE_VARIANTS.includes(lowerCat)) {
-        query = query.in("category", NECKLACE_VARIANTS);
+        products = await dbQuery<DbProduct>(
+          "SELECT * FROM products WHERE category = ANY($1::text[])",
+          [NECKLACE_VARIANTS]
+        );
       } else {
-        query = query.eq("category", lowerCat);
+        products = await dbQuery<DbProduct>(
+          "SELECT * FROM products WHERE category = $1",
+          [lowerCat]
+        );
       }
-    }
-
-    const { data: products, error: fetchError } = await query;
-    if (fetchError) {
-      console.error("Supabase fetch error during bulk discount:", fetchError);
-      return NextResponse.json({ error: fetchError.message }, { status: 500 });
+    } else {
+      products = await dbQuery<DbProduct>("SELECT * FROM products");
     }
 
     const target = hasProductIds ? "selected products" : `category '${category}'`;
 
-    if (!products || products.length === 0) {
+    if (products.length === 0) {
       return NextResponse.json({
         success: true,
         message: `No products found for ${target} to update.`,
@@ -71,14 +76,15 @@ export async function POST(request: NextRequest) {
       }
 
       updatePayloads = products.map((product) => {
-        const basePrice = product.original_price !== null && product.original_price !== undefined
-          ? parseFloat(product.original_price)
-          : parseFloat(product.price);
+        const basePrice =
+          product.original_price !== null && product.original_price !== undefined
+            ? Number(product.original_price)
+            : Number(product.price);
 
         const newPrice = Math.round(basePrice * (1 - discountValue / 100) * 100) / 100;
 
         return {
-          ...product,
+          id: product.id,
           price: newPrice,
           original_price: basePrice,
         };
@@ -88,7 +94,7 @@ export async function POST(request: NextRequest) {
     if (action === "clear") {
       const discountedProducts = products.filter((p) => {
         if (p.original_price === null || p.original_price === undefined) return false;
-        return parseFloat(p.price) !== parseFloat(p.original_price);
+        return Number(p.price) !== Number(p.original_price);
       });
 
       if (discountedProducts.length === 0) {
@@ -100,35 +106,24 @@ export async function POST(request: NextRequest) {
       }
 
       updatePayloads = discountedProducts.map((product) => ({
-        ...product,
-        price: parseFloat(product.original_price!),
-        original_price: parseFloat(product.original_price!),
+        id: product.id,
+        price: Number(product.original_price!),
+        original_price: Number(product.original_price!),
       }));
     }
 
     if (updatePayloads.length > 0) {
-      const updatePromises = updatePayloads.map((payload) =>
-        supabase
-          .from("products")
-          .update({
-            price: payload.price,
-            original_price: payload.original_price,
-          })
-          .eq("id", payload.id)
+      await Promise.all(
+        updatePayloads.map((payload) =>
+          dbQuery(
+            "UPDATE products SET price = $1, original_price = $2 WHERE id::text = $3",
+            [payload.price, payload.original_price, payload.id]
+          )
+        )
       );
-
-      const results = await Promise.all(updatePromises);
-      const updateError = results.find((r) => r.error)?.error;
-
-      if (updateError) {
-        console.error("Supabase bulk update error during bulk discount:", updateError);
-        return NextResponse.json({ error: updateError.message }, { status: 500 });
-      }
     }
 
-    const verb = action === "apply"
-      ? `applied ${value}% discount to`
-      : "cleared discounts for";
+    const verb = action === "apply" ? `applied ${value}% discount to` : "cleared discounts for";
 
     return NextResponse.json({
       success: true,
@@ -137,9 +132,10 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Discounts API error:", error);
-    return NextResponse.json(
-      { error: "An unexpected error occurred while processing bulk discounts." },
-      { status: 500 }
-    );
+    const message =
+      error instanceof Error
+        ? error.message
+        : "An unexpected error occurred while processing bulk discounts.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

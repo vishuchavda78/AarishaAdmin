@@ -246,10 +246,24 @@ export default function DiscountsPage() {
         <div className={styles.headerActions}>
           <button
             type="button"
-            onClick={() => router.push("/")}
+            onClick={() => router.push("/?section=discounts")}
             className={styles.headerLink}
           >
-            Catalog
+            Discount products
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/?section=stores")}
+            className={styles.headerLink}
+          >
+            Add store
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/?action=add-product")}
+            className={styles.headerLink}
+          >
+            Add product
           </button>
           <button onClick={handleLogout} className={styles.logoutBtn}>
             Log Out
